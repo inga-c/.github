@@ -1,0 +1,67 @@
+# Workflow reutilizável do check de comentários e supressões da IngaCode.
+# Olha só as linhas que o PR acrescenta (git diff base...head), em Dart, TS/JS e C#:
+#   - erro: TODO, FIXME, HACK ou XXX sem issue na mesma linha (use TODO(#123): ...);
+#   - erro: supressão sem motivo (// ignore:, @ts-ignore, @ts-nocheck, eslint-disable,
+#     #pragma warning disable, [SuppressMessage]). O motivo vai num comentário na linha de
+#     cima, em ' -- motivo' no eslint-disable, em Justification no SuppressMessage, ou numa
+#     issue citada. @ts-expect-error com descrição é aceito;
+#   - aviso: comentário que só cita issue, RN ou fatia, sem o porquê.
+# Arquivos gerados (*.g.dart, *.freezed.dart, l10n/gen, *.Designer.cs...) ficam de fora.
+#
+# Uso no repositório (.github/workflows/comments-check.yml):
+#
+#   on:
+#     pull_request:
+#   jobs:
+#     comments-check:
+#       uses: inga-c/.github/.github/workflows/comments-check.yml@v1
+#       # with:
+#       #   exclude: |
+#       #     lib/legacy/*
+#
+# Check gerado: "comments-check / diff".
+name: Comments check
+
+on:
+  workflow_call:
+    inputs:
+      exclude:
+        description: Globs extras a ignorar, um por linha
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  diff:
+    if: github.event.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Baixa o repositório do PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: repo
+      - name: Baixa o check
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .comments-check-base
+          sparse-checkout: comments-check
+      - name: Confere comentários e supressões das linhas novas
+        working-directory: repo
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXCLUDE: ${{ inputs.exclude }}
+        run: |
+          args=()
+          while IFS= read -r pattern; do
+            [ -n "$pattern" ] && args+=(--exclude "$pattern")
+          done <<< "$EXCLUDE"
+          python3 "$GITHUB_WORKSPACE/.comments-check-base/comments-check/check.py" \
+            --base "$BASE_SHA" --head "$HEAD_SHA" "${args[@]}"
