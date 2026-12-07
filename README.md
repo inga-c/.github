@@ -1,11 +1,13 @@
 # .github
 
-Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenção de commits ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification)), usada por todos os repositórios da organização `inga-c`, e o workflow de versão e CHANGELOG pelo release-please.
+Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenção de commits ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification)), usada por todos os repositórios da organização `inga-c`, o workflow de versão e CHANGELOG pelo release-please e o check de comentários e supressões.
 
 | Arquivo | Para quê |
 |---|---|
 | `.github/workflows/commitlint.yml` | Workflow reutilizável que valida os commits e o título do PR |
 | `.github/workflows/release-please.yml` | Workflow reutilizável que abre o PR de release e cria a tag, a GitHub Release e o CHANGELOG |
+| `.github/workflows/comments-check.yml` | Workflow reutilizável que barra TODO sem issue e supressão sem motivo nas linhas novas do PR |
+| `comments-check/check.py` | O check em si, em Python 3 sem dependências, com os testes em `comments-check/test_check.py` |
 | `commitlint/commitlint.config.js` | Configuração base do commitlint (`@commitlint/config-conventional`), usada pelo workflow |
 | `hooks/commit-msg` | Hook local em shell, sem Node, que recusa a mensagem fora do padrão |
 | `commit.template` | Template de mensagem para o editor do git |
@@ -123,8 +125,53 @@ Para sair numa versão específica (a 1.0.0, por exemplo), use um commit com o r
 git commit --allow-empty -m "chore: lança a 1.0.0" -m "Release-As: 1.0.0"
 ```
 
+## Check de comentários e supressões
+
+O agente copia o que encontra no repositório: um `TODO` solto ou um `// ignore:` sem motivo vira padrão para o próximo. O check olha só as linhas que o PR acrescenta (código antigo não conta) em Dart, TypeScript/JavaScript e C#:
+
+| O que entra | Resultado | Como passar |
+|---|---|---|
+| `TODO`, `FIXME`, `HACK` ou `XXX` num comentário sem issue | erro | `TODO(#123): o que falta`, ou um link da issue na linha |
+| `// ignore:` ou `// ignore_for_file:` (Dart) sem motivo | erro | o porquê num comentário na linha de cima (regra [`document_ignores`](https://dart.dev/tools/linter-rules/document_ignores) do Dart) ou a issue na linha |
+| `@ts-ignore` ou `@ts-nocheck` sem motivo | erro | o motivo na própria linha ou na de cima; melhor ainda, `@ts-expect-error descrição` |
+| `eslint-disable...` sem motivo | erro | `// eslint-disable-next-line regra -- motivo` |
+| `#pragma warning disable` sem motivo | erro | `#pragma warning disable CS0618 // motivo` |
+| `[SuppressMessage]` sem `Justification` | erro | `Justification = "motivo"` |
+| Comentário que só cita issue, RN ou fatia | aviso | explique o porquê que o código não diz; a referência sozinha vai no commit ou no PR |
+
+Arquivos gerados ficam de fora (`*.g.dart`, `*.freezed.dart`, `l10n/gen/`, `*.Designer.cs`, `*.d.ts`, `node_modules/`, `build/`...). Outros saem pela entrada `exclude`.
+
+### Como adotar
+
+Crie `.github/workflows/comments-check.yml`:
+
+```yaml
+name: Comments check
+
+on:
+  pull_request:
+
+jobs:
+  comments-check:
+    uses: inga-c/.github/.github/workflows/comments-check.yml@v1
+```
+
+O check se chama `comments-check / diff`. E acrescente ao `CLAUDE.md` (ou `AGENTS.md`) do repositório:
+
+```markdown
+## Comentários
+- Comentário só para o porquê que o código não diz: regra de negócio, restrição externa, ADR. Nunca para narrar o que o código faz.
+- Nada de histórico no código (número de issue, fatia, RN sozinhos): isso vai no commit, no PR e na spec.
+- Contorno não se justifica em comentário: vira issue (`TODO(#123)`) ou se corrige a causa. Supressão de lint ou de tipo sempre com o motivo.
+```
+
+Não apague comentários antigos em massa: quem mexer num trecho tira dele a rastreabilidade velha.
+
+Para rodar local: `python3 comments-check/check.py --base origin/main --head HEAD` dentro do repositório.
+
 ## Desenvolvimento
 
 - Testes do hook: `sh hooks/commit-msg.test.sh`.
+- Testes do check de comentários: `python3 comments-check/test_check.py`. Cada regra tem um caso que precisa falhar e um que precisa passar, em Dart, TS e C#.
 - Versão do commitlint: em `commitlint/package.json`, com o `package-lock.json` atualizado por `npm install --prefix commitlint`.
-- O CI deste repositório roda o workflow reutilizável da própria branch e os testes do hook.
+- O CI deste repositório roda os workflows reutilizáveis da própria branch e os testes do hook e do check.

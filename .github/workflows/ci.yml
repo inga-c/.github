@@ -1,5 +1,6 @@
-# CI deste repositório: valida os próprios commits com o workflow reutilizável da
-# mesma versão do PR e roda os testes do hook commit-msg.
+# CI deste repositório: valida os próprios commits e comentários com os workflows
+# reutilizáveis da mesma versão do PR e roda os testes do hook commit-msg e do check
+# de comentários.
 name: CI
 
 on:
@@ -13,9 +14,19 @@ jobs:
   conventional-commits:
     uses: ./.github/workflows/commitlint.yml
 
+  comments-check:
+    uses: ./.github/workflows/comments-check.yml
+
   hook:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Testa o hook commit-msg
         run: sh hooks/commit-msg.test.sh
+
+  comments-check-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testa o check de comentários
+        run: python3 comments-check/test_check.py
