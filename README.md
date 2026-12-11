@@ -8,7 +8,7 @@ Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenç�
 | `.github/workflows/release-please.yml` | Workflow reutilizável que abre o PR de release e cria a tag, a GitHub Release e o CHANGELOG |
 | `.github/workflows/comments-check.yml` | Workflow reutilizável que barra TODO sem issue e supressão sem motivo nas linhas novas do PR |
 | `comments-check/check.py` | O check em si, em Python 3 sem dependências, com os testes em `comments-check/test_check.py` |
-| `commitlint/commitlint.config.js` | Configuração base do commitlint (`@commitlint/config-conventional`), usada pelo workflow |
+| `commitlint/commitlint.config.js` | Configuração base do commitlint (`@commitlint/config-conventional`), usada pelo workflow. O tamanho das linhas do rodapé só gera aviso, por causa do trailer `Co-authored-by` que o squash do GitHub cria |
 | `hooks/commit-msg` | Hook local em shell, sem Node, que recusa a mensagem fora do padrão |
 | `commit.template` | Template de mensagem para o editor do git |
 | `CONTRIBUTING.md` | Texto padrão de contribuição; vale para os repositórios sem um próprio |
