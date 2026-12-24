@@ -76,8 +76,8 @@ O que sai a cada job:
 - os processos iniciados pelos passos, inclusive os soltos em segundo plano;
 - os arquivos que apareceram em `/tmp` durante o job;
 - o conteúdo do checkout, menos o `.git`, que evita baixar o repositório de novo;
-- no Docker isolado do runner (`DOCKER_HOST` em `127.0.0.1`), containers, redes, volumes e imagens sem nome;
-- o emulador Android que o job criou, quando o nome vai em `with: emulador:`.
+- no Docker isolado do runner (runner em container com `DOCKER_HOST` em `127.0.0.1`), containers, redes, volumes e imagens sem nome;
+- o emulador Android que o job criou, quando o nome vai em `with: emulador:`. Use um nome que só o CI use: esse AVD é apagado também no início do job.
 
 O que fica, com limite:
 
@@ -96,7 +96,7 @@ Cache que passa do limite em GB é apagado inteiro e volta a ser baixado uma vez
 
 O SDK do Android do container não tem limite: é ferramenta de build, não cache, e só cresce quando um projeto pede outra versão.
 
-Fora de container, a máquina também é de uma pessoa ou de outros sistemas. Ali a ação só mexe na pasta do runner, nos processos do job e no emulador informado: os caches da pasta pessoal ficam como estão, e o `TMPDIR` do job passa a ser a pasta temporária do runner.
+Fora de container, a máquina também é de uma pessoa ou de outros sistemas. Ali a ação só mexe na pasta do runner, nos processos do job e no emulador informado: os caches da pasta pessoal ficam como estão, e o `TMPDIR` do job passa a ser a pasta temporária do runner. No macOS, o `mktemp` sem argumentos ignora o `TMPDIR`, e o que ele criar não é apagado.
 
 Use um runner só por máquina ou container: a ação encerra os processos de qualquer job que enxergar, inclusive os de um segundo runner no mesmo lugar.
 

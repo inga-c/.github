@@ -30,13 +30,13 @@ const LIMITES = {
 const REGISTRO = '.limpar-runner.json';
 const MARCA_DE_USO = '.ultimo-uso';
 
-function contexto(env = process.env) {
+function contexto(env = process.env, emContainer = fs.existsSync('/.dockerenv')) {
   const repositorio = env.RUNNER_WORKSPACE || '';
   return {
     proprio: env.RUNNER_ENVIRONMENT === 'self-hosted' && path.isAbsolute(repositorio),
     // Fora de container a máquina também é de outra pessoa ou de outros sistemas: além da pasta
     // do runner, só saem os processos e o emulador do job.
-    compartilhada: !fs.existsSync('/.dockerenv'),
+    compartilhada: !emContainer,
     repositorio,
     trabalho: path.dirname(repositorio),
     checkout: env.GITHUB_WORKSPACE || '',
@@ -45,7 +45,8 @@ function contexto(env = process.env) {
     ferramentas: env.RUNNER_TOOL_CACHE || '',
     casa: os.homedir(),
     caminhos: (env.PATH || '').split(path.delimiter),
-    dockerIsolado: /^tcp:\/\/127\.0\.0\.1:\d+$/.test(env.DOCKER_HOST || ''),
+    // Em 127.0.0.1 fora de container pode estar o Docker da própria máquina.
+    dockerIsolado: emContainer && /^tcp:\/\/127\.0\.0\.1:\d+$/.test(env.DOCKER_HOST || ''),
     emulador: (env.INPUT_EMULADOR || '').trim(),
     avds: env.ANDROID_AVD_HOME || path.join(os.homedir(), '.android', 'avd'),
     arquivoDeAmbiente: env.GITHUB_ENV || '',

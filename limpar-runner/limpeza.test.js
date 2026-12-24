@@ -340,11 +340,25 @@ test('sem Docker isolado, nenhum comando do Docker roda', () => {
 });
 
 test('só reconhece como isolado o Docker em 127.0.0.1', () => {
-  const isolado = (endereco) => contexto({ DOCKER_HOST: endereco }).dockerIsolado;
+  const isolado = (endereco) => contexto({ DOCKER_HOST: endereco }, true).dockerIsolado;
   assert.ok(isolado('tcp://127.0.0.1:2375'));
   assert.ok(!isolado('unix:///var/run/docker.sock'));
   assert.ok(!isolado('tcp://10.0.0.5:2375'));
   assert.ok(!isolado(undefined));
+});
+
+test('fora de container, o Docker em 127.0.0.1 não conta como isolado', () => {
+  dockerDeMentira();
+  const daMaquina = contexto({ DOCKER_HOST: 'tcp://127.0.0.1:2375' }, false);
+  assert.equal(daMaquina.compartilhada, true);
+  assert.equal(daMaquina.dockerIsolado, false);
+  inicio({ ...ctx, compartilhada: true, dockerIsolado: daMaquina.dockerIsolado });
+  fim({ ...ctx, compartilhada: true, dockerIsolado: daMaquina.dockerIsolado });
+  assert.deepEqual(comandos(), []);
+});
+
+test('a máquina é compartilhada quando não há /.dockerenv', () => {
+  assert.equal(contexto({}).compartilhada, !fs.existsSync('/.dockerenv'));
 });
 
 test('no runner do GitHub não faz nada', () => {
