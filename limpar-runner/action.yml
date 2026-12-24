@@ -1,0 +1,17 @@
+name: Limpar runner próprio
+description: >-
+  Limpa o que o job deixa num runner próprio (temporários, builds, processos, Docker isolado e
+  emulador), também quando ele falha ou é cancelado. Deve ser o primeiro passo do job.
+
+inputs:
+  emulador:
+    description: Nome do emulador Android (AVD) que o job cria e que deve ser apagado no fim.
+    required: false
+    default: ''
+
+# O fim do primeiro passo é o último a rodar no job, depois do fim de todos os outros.
+runs:
+  using: node24
+  main: inicio.js
+  post: fim.js
+  post-if: always()
