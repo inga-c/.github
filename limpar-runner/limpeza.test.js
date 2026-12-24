@@ -163,8 +163,31 @@ test('encerra só os processos marcados pelo runner', async () => {
   await new Promise((resolve) => setTimeout(resolve, 200));
   fim(ctx);
   assert.ok(await terminou(doJob));
-  assert.equal(alheio.exitCode, null);
-  assert.equal(alheio.signalCode, null);
+  assert.equal(await terminou(alheio), false);
+});
+
+test('encerra à força o processo do job que ignora o pedido de saída', async () => {
+  inicio(ctx);
+  const teimoso = spawn('sh', ['-c', 'trap "" TERM; echo pronto; while :; do sleep 0.2; done'], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+    env: { ...process.env, RUNNER_TRACKING_ID: 'github_teste' },
+  });
+  filhos.push(teimoso);
+  await new Promise((resolve) => teimoso.stdout.once('data', resolve));
+  fim(ctx);
+  assert.ok(await terminou(teimoso));
+  assert.equal(teimoso.signalCode, 'SIGKILL');
+});
+
+test('guarda a pasta do runner em /tmp mesmo fora da lista do início', () => {
+  inicio(ctx);
+  const registro = path.join(ctx.trabalho, REGISTRO);
+  fs.writeFileSync(registro, JSON.stringify({ tmp: [], checkout: '' }));
+  cria('tmp/work/outro/outro/arquivo');
+  cria('tmp/sobra');
+  fim(ctx);
+  assert.ok(existe('tmp/work/outro/outro/arquivo'));
+  assert.ok(!existe('tmp/sobra'));
 });
 
 test('órfão da pasta de trabalho é do job; o que tem um terminal por cima não é', () => {
@@ -245,6 +268,18 @@ test('apaga a ferramenta parada e guarda a usada no job', () => {
   assert.ok(existe('ferramentas/flutter/usada/bin/flutter'));
 });
 
+test('em máquina compartilhada, só cuida das ferramentas da pasta do runner', () => {
+  const daPessoa = cria('ferramentas/node/22/bin/node');
+  const doRunner = cria('tmp/work/_tool/node/22/bin/node');
+  const compartilhada = { ...ctx, compartilhada: true };
+  apagarFerramentasSemUso(compartilhada);
+  apagarFerramentasSemUso({ ...compartilhada, ferramentas: path.join(ctx.trabalho, '_tool') });
+  assert.ok(!existe('ferramentas/node/22', MARCA_DE_USO));
+  assert.ok(fs.existsSync(daPessoa));
+  assert.ok(existe('tmp/work/_tool/node/22', MARCA_DE_USO));
+  assert.ok(fs.existsSync(doRunner));
+});
+
 test('no Docker isolado, remove containers, redes e volumes e limita o cache', () => {
   dockerDeMentira();
   inicio({ ...ctx, dockerIsolado: true });
@@ -286,7 +321,9 @@ test('no runner do GitHub não faz nada', () => {
   inicio({ ...ctx, proprio: false });
   cria('tmp/arquivo');
   cria('tmp/work/app/app/arquivo');
+  cria('ferramentas/node/22/bin/node');
   fim({ ...ctx, proprio: false });
+  assert.ok(!existe('ferramentas/node/22', MARCA_DE_USO));
   assert.ok(existe('tmp/arquivo'));
   assert.ok(existe('tmp/work/app/app/arquivo'));
   assert.ok(!existe('tmp/work', REGISTRO));

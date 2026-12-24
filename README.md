@@ -96,6 +96,8 @@ Cache que passa do limite em GB é apagado inteiro e volta a ser baixado uma vez
 
 Fora de container, a máquina também é de uma pessoa ou de outros sistemas. Ali a ação só mexe na pasta do runner, nos processos do job e no emulador informado: os caches da pasta pessoal ficam como estão, e o `TMPDIR` do job passa a ser a pasta temporária do runner.
 
+Use um runner só por máquina ou container: a ação encerra os processos de qualquer job que enxergar, inclusive os de um segundo runner no mesmo lugar.
+
 O log do job mostra o disco, os temporários, os processos e o Docker no início, antes e depois da limpeza.
 
 ## Releases com release-please
