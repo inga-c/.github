@@ -190,6 +190,21 @@ test('guarda a pasta do runner em /tmp mesmo fora da lista do início', () => {
   assert.ok(!existe('tmp/sobra'));
 });
 
+test('guarda a pasta de /tmp que tem a do runner mais fundo', () => {
+  const trabalho = path.join(raiz, 'tmp/r/work');
+  const fundo = {
+    ...ctx,
+    trabalho,
+    repositorio: path.join(trabalho, 'app'),
+    checkout: path.join(trabalho, 'app/app'),
+  };
+  cria('tmp/r/work/outro/outro/arquivo');
+  inicio(fundo);
+  fs.writeFileSync(path.join(trabalho, REGISTRO), JSON.stringify({ tmp: [], checkout: '' }));
+  fim(fundo);
+  assert.ok(existe('tmp/r/work/outro/outro/arquivo'));
+});
+
 test('órfão da pasta de trabalho é do job; o que tem um terminal por cima não é', () => {
   const pais = new Map([[10, 1], [11, 10], [20, 1], [21, 20], [30, 1]]);
   const processos = [
@@ -252,6 +267,23 @@ test('mantém o cache dentro do limite e apaga o que passou', () => {
   }
   assert.ok(!existe('tmp/work/app/.gradle-marca'));
   assert.ok(existe('casa/.npm/x'));
+});
+
+test('a store do pnpm instalado pelo pnpm/action-setup também tem limite', () => {
+  const store = 'setup-pnpm/node_modules/.bin/store';
+  const antes = LIMITES.casa[store];
+  assert.equal(antes, 3);
+  cria('casa', store, 'v10/x');
+  cria('casa/setup-pnpm/node_modules/.bin/pnpm');
+  LIMITES.casa[store] = 1 / GB;
+  try {
+    inicio(ctx);
+    fim(ctx);
+  } finally {
+    LIMITES.casa[store] = antes;
+  }
+  assert.ok(!existe('casa', store));
+  assert.ok(existe('casa/setup-pnpm/node_modules/.bin/pnpm'));
 });
 
 test('apaga a ferramenta parada e guarda a usada no job', () => {

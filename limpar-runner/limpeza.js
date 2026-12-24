@@ -17,6 +17,8 @@ const LIMITES = {
     '.pub-cache': 3,
     '.npm': 2,
     '.local/share/pnpm/store': 3,
+    // O pnpm/action-setup guarda a store na pasta em que instala o pnpm.
+    'setup-pnpm/node_modules/.bin/store': 3,
     '.cache/ms-playwright': 2,
     '.dartServer': 1,
   },

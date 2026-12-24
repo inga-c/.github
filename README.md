@@ -85,7 +85,7 @@ O que fica, com limite:
 |---|---|
 | `.gradle*` ao lado do checkout | 10 GB |
 | `~/.gradle` | 8 GB |
-| `~/.nuget/packages`, `~/.pub-cache` e a store do pnpm | 3 GB cada |
+| `~/.nuget/packages`, `~/.pub-cache` e a store do pnpm (também a do `pnpm/action-setup`) | 3 GB cada |
 | `~/.npm` e navegadores do Playwright | 2 GB cada |
 | `~/.dartServer` | 1 GB |
 | Imagens do Docker isolado | 10 GB |
@@ -93,6 +93,8 @@ O que fica, com limite:
 | Versões de Flutter, Node, Java e outras instaladas pelo `setup-*` | 30 dias sem uso |
 
 Cache que passa do limite em GB é apagado inteiro e volta a ser baixado uma vez; só o cache de build do Docker é reduzido até o limite.
+
+O SDK do Android do container não tem limite: é ferramenta de build, não cache, e só cresce quando um projeto pede outra versão.
 
 Fora de container, a máquina também é de uma pessoa ou de outros sistemas. Ali a ação só mexe na pasta do runner, nos processos do job e no emulador informado: os caches da pasta pessoal ficam como estão, e o `TMPDIR` do job passa a ser a pasta temporária do runner.
 
