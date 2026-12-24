@@ -73,7 +73,7 @@ A limpeza roda depois do fim de todos os outros passos, inclusive quando o job f
 
 O que sai a cada job:
 
-- os processos iniciados pelos passos;
+- os processos iniciados pelos passos, inclusive os soltos em segundo plano;
 - os arquivos que apareceram em `/tmp` durante o job;
 - o conteúdo do checkout, menos o `.git`, que evita baixar o repositório de novo;
 - no Docker isolado do runner (`DOCKER_HOST` em `127.0.0.1`), containers, redes, volumes e imagens sem nome;

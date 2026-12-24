@@ -16,6 +16,7 @@ const {
   contexto,
   fim,
   inicio,
+  orfaosNaPasta,
   tamanhoEmBytes,
 } = require('./limpeza');
 
@@ -164,6 +165,21 @@ test('encerra só os processos marcados pelo runner', async () => {
   assert.ok(await terminou(doJob));
   assert.equal(alheio.exitCode, null);
   assert.equal(alheio.signalCode, null);
+});
+
+test('órfão da pasta de trabalho é do job; o que tem um terminal por cima não é', () => {
+  const pais = new Map([[10, 1], [11, 10], [20, 1], [21, 20], [30, 1]]);
+  const processos = [
+    { pid: 10, pasta: '/r/_work/app/app' },
+    { pid: 11, pasta: '/r/_work/app/app/x' },
+    { pid: 20, pasta: '/Applications' },
+    { pid: 21, pasta: '/r/_work/app/app' },
+    { pid: 30, pasta: '/r' },
+  ];
+  assert.deepEqual(
+    orfaosNaPasta(processos, pais, '/r/_work').map(({ pid }) => pid),
+    [10, 11],
+  );
 });
 
 test('em máquina compartilhada não toca em /tmp nem nos caches da pessoa', () => {

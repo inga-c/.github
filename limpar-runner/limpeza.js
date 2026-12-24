@@ -122,13 +122,49 @@ function processosDeJobs() {
     .map(([, pid, comando]) => ({ pid: Number(pid), nome: path.basename(comando) }));
 }
 
-function familiaDestePasso() {
-  const pais = new Map(
+function paisDosProcessos() {
+  return new Map(
     execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' })
       .trim()
       .split('\n')
       .map((linha) => linha.trim().split(/\s+/).map(Number)),
   );
+}
+
+// O macOS esconde o ambiente dos programas do próprio sistema (sh, sleep), então a marca do
+// runner não aparece neles. Ali vale também o processo órfão aberto na pasta de trabalho; quem
+// tem um terminal ou editor por cima não é órfão e fica.
+function orfaosNaPasta(processos, pais, trabalho) {
+  const naPasta = new Map(
+    processos.filter(({ pasta }) => dentroDe(trabalho, pasta)).map((processo) => [processo.pid, processo]),
+  );
+  return [...naPasta.values()].filter(({ pid }) => {
+    let topo = pid;
+    while (naPasta.has(pais.get(topo))) topo = pais.get(topo);
+    return pais.get(topo) === 1;
+  });
+}
+
+function pastasDosProcessosNoMac() {
+  let saida;
+  try {
+    saida = execFileSync('lsof', ['-a', '-d', 'cwd', '-u', String(process.getuid()), '-Fpcn'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (erro) {
+    // O lsof sai com 1 quando não consegue ler algum processo, mesmo listando os outros.
+    saida = String(erro.stdout || '');
+  }
+  return saida
+    .split(/^p/m)
+    .map((bloco) => bloco.match(/^(\d+)\nc(.*)\n[^]*^n(.*)$/m))
+    .filter(Boolean)
+    .map(([, pid, nome, pasta]) => ({ pid: Number(pid), nome, pasta }));
+}
+
+function familiaDestePasso(pais) {
   const familia = new Set();
   for (let pid = process.pid; pid && !familia.has(pid); pid = pais.get(pid)) familia.add(pid);
   return familia;
@@ -145,13 +181,20 @@ const vivo = (pid) => {
 
 const espera = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function processosSoltos() {
-  const familia = familiaDestePasso();
-  return processosDeJobs().filter(({ pid }) => !familia.has(pid) && vivo(pid));
+function processosSoltos(ctx) {
+  const pais = paisDosProcessos();
+  const familia = familiaDestePasso(pais);
+  const achados = processosDeJobs();
+  if (process.platform === 'darwin') {
+    achados.push(...orfaosNaPasta(pastasDosProcessosNoMac(), pais, ctx.trabalho));
+  }
+  return [...new Map(achados.map((processo) => [processo.pid, processo])).values()].filter(
+    ({ pid }) => !familia.has(pid) && vivo(pid),
+  );
 }
 
-function encerrarProcessos() {
-  const soltos = processosSoltos();
+function encerrarProcessos(ctx) {
+  const soltos = processosSoltos(ctx);
   const sinal = (pid, tipo) => {
     try {
       process.kill(pid, tipo);
@@ -276,7 +319,7 @@ function medir(ctx, momento) {
   const partes = [`disco usado ${emGB(discoUsado(ctx.trabalho))}`];
   partes.push(`repositório ${emGB(tamanho(ctx.repositorio))}`);
   if (!ctx.compartilhada) partes.push(`${lista(ctx.tmp).length} itens em ${ctx.tmp}`);
-  partes.push(`${processosSoltos().length} processos de job`);
+  partes.push(`${processosSoltos(ctx).length} processos de job`);
   if (ctx.dockerIsolado) {
     const conta = (...args) => docker(...args).split('\n').filter(Boolean).length;
     const redes = conta('network', 'ls', '-q', '--filter', 'type=custom');
@@ -292,7 +335,7 @@ function medir(ctx, momento) {
 }
 
 function limpar(ctx, registro) {
-  tentar('processos', encerrarProcessos);
+  tentar('processos', () => encerrarProcessos(ctx));
   tentar('Docker', () => limparDocker(ctx));
   tentar('emulador', () => apagarEmulador(ctx));
   if (!registro) return;
@@ -347,6 +390,7 @@ module.exports = {
   contexto,
   fim,
   inicio,
+  orfaosNaPasta,
   tamanhoEmBytes,
   tentar,
 };
