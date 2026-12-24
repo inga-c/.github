@@ -1,6 +1,6 @@
 # .github
 
-Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenção de commits ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification)), usada por todos os repositórios da organização `inga-c`, o workflow de versão e CHANGELOG pelo release-please e o check de comentários e supressões.
+Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenção de commits ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification)), usada por todos os repositórios da organização `inga-c`, o workflow de versão e CHANGELOG pelo release-please, o check de comentários e supressões e a limpeza dos runners próprios.
 
 | Arquivo | Para quê |
 |---|---|
@@ -8,6 +8,7 @@ Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenç�
 | `.github/workflows/release-please.yml` | Workflow reutilizável que abre o PR de release e cria a tag, a GitHub Release e o CHANGELOG |
 | `.github/workflows/comments-check.yml` | Workflow reutilizável que barra TODO sem issue e supressão sem motivo nas linhas novas do PR |
 | `comments-check/check.py` | O check em si, em Python 3 sem dependências, com os testes em `comments-check/test_check.py` |
+| `limpar-runner/` | Ação que limpa o que o job deixa num runner próprio, também quando ele falha ou é cancelado |
 | `commitlint/commitlint.config.js` | Configuração base do commitlint (`@commitlint/config-conventional`), usada pelo workflow. O tamanho das linhas do rodapé só gera aviso, por causa do trailer `Co-authored-by` que o squash do GitHub cria |
 | `hooks/commit-msg` | Hook local em shell, sem Node, que recusa a mensagem fora do padrão |
 | `commit.template` | Template de mensagem para o editor do git |
@@ -57,6 +58,49 @@ Nos dois casos, adicione ao `.gitattributes` uma linha para o hook manter fim de
 ### 3. CONTRIBUTING
 
 Sem `CONTRIBUTING.md` próprio, o repositório já mostra o deste. Com um próprio, copie a seção "Mensagens de commit" do `CONTRIBUTING.md` daqui.
+
+## Limpeza dos runners próprios
+
+O runner do GitHub é descartado no fim do job; o runner próprio não. Todo job com `runs-on: [self-hosted, ...]` usa a ação `limpar-runner` como **primeiro passo**, antes do checkout:
+
+```yaml
+steps:
+  - uses: inga-c/.github/limpar-runner@v1
+  - uses: actions/checkout@v4
+```
+
+A limpeza roda depois do fim de todos os outros passos, inclusive quando o job falha ou é cancelado. Se o runner cair no meio, o próximo job que usa a ação limpa o que ficou. Em runner do GitHub ela não faz nada, e uma falha dela vira aviso, sem derrubar o job.
+
+O que sai a cada job:
+
+- os processos iniciados pelos passos, inclusive os soltos em segundo plano;
+- os arquivos que apareceram em `/tmp` durante o job;
+- o conteúdo do checkout, menos o `.git`, que evita baixar o repositório de novo;
+- no Docker isolado do runner (runner em container com `DOCKER_HOST` em `127.0.0.1`), containers, redes, volumes e imagens sem nome;
+- o emulador Android que o job criou, quando o nome vai em `with: emulador:`. Use um nome que só o CI use: esse AVD é apagado também no início do job.
+
+O que fica, com limite:
+
+| Cache | Limite |
+|---|---|
+| `.gradle*` ao lado do checkout | 10 GB |
+| `~/.gradle` | 8 GB |
+| `~/.nuget/packages`, `~/.pub-cache` e a store do pnpm (também a do `pnpm/action-setup`) | 3 GB cada |
+| `~/.npm` e navegadores do Playwright | 2 GB cada |
+| `~/.dartServer` | 1 GB |
+| Imagens do Docker isolado | 10 GB |
+| Cache de build do Docker isolado | 4 GB |
+| Versões de Flutter, Node, Java e outras instaladas pelo `setup-*` | 30 dias sem uso |
+
+Cache que passa do limite em GB é apagado inteiro e volta a ser baixado uma vez; só o cache de build do Docker é reduzido até o limite.
+
+O SDK do Android do container não tem limite: é ferramenta de build, não cache, e só cresce quando um projeto pede outra versão.
+
+Fora de container, a máquina também é de uma pessoa ou de outros sistemas. Ali a ação só mexe na pasta do runner, nos processos do job e no emulador informado: os caches da pasta pessoal ficam como estão, e o `TMPDIR` do job passa a ser a pasta temporária do runner. No macOS, o `mktemp` sem argumentos ignora o `TMPDIR`, e o que ele criar não é apagado.
+
+Use um runner só por máquina ou container: a ação encerra os processos de qualquer job que enxergar, inclusive os de um segundo runner no mesmo lugar.
+
+O log do job mostra o disco, os temporários, os processos e o Docker no início, antes e depois da limpeza.
 
 ## Releases com release-please
 

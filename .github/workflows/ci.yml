@@ -1,6 +1,6 @@
 # CI deste repositório: valida os próprios commits e comentários com os workflows
-# reutilizáveis da mesma versão do PR e roda os testes do hook commit-msg e do check
-# de comentários.
+# reutilizáveis da mesma versão do PR e roda os testes do hook commit-msg, do check
+# de comentários e da limpeza dos runners.
 name: CI
 
 on:
@@ -30,3 +30,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testa o check de comentários
         run: python3 comments-check/test_check.py
+
+  limpar-runner-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Testa a limpeza dos runners
+        run: node --test limpar-runner/limpeza.test.js
