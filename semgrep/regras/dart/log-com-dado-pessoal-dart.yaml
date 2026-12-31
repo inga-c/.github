@@ -1,0 +1,23 @@
+rules:
+  # O parser de Dart do Semgrep é experimental: esta regra só casa texto. Ela não entende tipos,
+  # não segue variáveis e não vê o objeto inteiro de uma pessoa (debugPrint('$user')).
+  - id: log-com-dado-pessoal-dart
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      Telefone ou e-mail em log (LGPD). Registre o id ou o código do erro.
+    metadata:
+      category: security
+    paths:
+      include:
+        - "*.dart"
+      exclude:
+        - "*.g.dart"
+        - "*.freezed.dart"
+        - "test/"
+        - "integration_test/"
+    pattern-either:
+      # Interpolado no texto: debugPrint('falhou para $phone' ou '${client.phone}').
+      - pattern-regex: (?<![\w.])(?:debugPrint|print|(?:developer\.|dev\.)?log)\([^;]*?\$(?:\{[\w.!?]*)?(?i:phone|telefone|celular|e_?mail|\w*(?<=client|customer|user|normalized|raw)_?(?:phone|email))(?i:_?(?:number|e164))?\b(?!\.(?:length|isEmpty|isNotEmpty))
+      # Passado direto ou concatenado: print(client.phone), log('tel ' + telefone).
+      - pattern-regex: (?<![\w.])(?:debugPrint|print|(?:developer\.|dev\.)?log)\((?:[^;]*?\+)?\s*(?:\w+[!?]?\.)*(?i:phone|telefone|celular|e_?mail|\w*(?<=client|customer|user|normalized|raw)_?(?:phone|email))(?i:_?(?:number|e164))?!?\s*[,)+]

@@ -1,0 +1,57 @@
+rules:
+  - id: log-com-dado-pessoal
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Dado pessoal em log (LGPD): telefone, e-mail, CPF, nome do cliente ou o objeto inteiro do
+      usuário. Registre o id ou o código do erro.
+    metadata:
+      category: security
+    paths:
+      include:
+        - "/src/"
+        - "/supabase/functions/"
+      exclude:
+        - "__tests__/"
+        - "*.test.ts"
+        - "*.test.tsx"
+    patterns:
+      - pattern-inside: console.$METODO(...)
+      - pattern-either:
+          # Variável ou campo cujo nome é o próprio dado: telefone, clientPhone, p_full_name.
+          - patterns:
+              - pattern-either:
+                  - pattern: $X
+                  - pattern: $O.$X
+                  - pattern: $O?.$X
+                  - pattern: $O["$X"]
+              - metavariable-regex:
+                  metavariable: $X
+                  regex: (?i)^_?(p|raw|new|novo|normalized|initial|client|cliente|customer|user|usuario|contact)?_?(phone|telefone|celular|whats_?app|e_?mail|cpf|full_?name|nome_?completo|nome_?(do_?)?cliente|(client|customer|user|display)_?name)(_?(number|numero|e164|address|normalizado|normalized))?$
+          # O objeto inteiro da pessoa: console.log(user), JSON.stringify(session).
+          - patterns:
+              - pattern: $PESSOA
+              - pattern-not-inside: $PESSOA.$CAMPO
+              - pattern-not-inside: $PESSOA?.$CAMPO
+              - metavariable-regex:
+                  metavariable: $PESSOA
+                  regex: (?i)^(current|auth|portal|google)?_?(user|usuario|cliente|customer|profile|perfil|session|sessao)$
+          # O nome dentro do objeto da pessoa: user.name, cliente.nome.
+          - patterns:
+              - pattern-either:
+                  - pattern: $PESSOA.$NOME
+                  - pattern: $PESSOA?.$NOME
+              - metavariable-regex:
+                  metavariable: $PESSOA
+                  regex: (?i)^(current|auth|portal|google)?_?(user|usuario|client|cliente|customer|profile|perfil)$
+              - metavariable-regex:
+                  metavariable: $NOME
+                  regex: ^(name|nome|user_metadata)$
+      # Saber se o dado existe, o tamanho ou a versão mascarada não expõe a pessoa.
+      - pattern-not-inside: $Q.length
+      - pattern-not-inside: Boolean(...)
+      - pattern-not-inside: "!$Q"
+      - pattern-not-inside: typeof $Q
+      - pattern-not-inside: mascarar(...)
+      - pattern-not-inside: mascararTelefone(...)
+      - pattern-not-inside: mascararEmail(...)

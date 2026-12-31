@@ -1,0 +1,63 @@
+# Workflow reutilizável de análise de segurança e LGPD da IngaCode, com o Semgrep.
+# Mostra só os achados que o PR acrescenta (código antigo não conta), com as regras deste
+# repositório (semgrep/regras/) e o conjunto p/secrets do Semgrep:
+#   - segredo-no-cliente (TS): service_role ou chave privada em src/;
+#   - log-com-dado-pessoal (TS): telefone, e-mail, CPF, nome ou objeto do usuário em console.*;
+#   - html-sem-escape (TS): dangerouslySetInnerHTML;
+#   - log-com-dado-pessoal-dart (Dart): telefone ou e-mail em debugPrint, print ou log. Só texto,
+#     porque o suporte do Semgrep a Dart é experimental (limites no README).
+#
+# Uso no repositório (.github/workflows/seguranca.yml):
+#
+#   on:
+#     pull_request:
+#   jobs:
+#     semgrep:
+#       uses: inga-c/.github/.github/workflows/semgrep.yml@v1
+#       # with:
+#       #   modo: obrigatorio
+#
+# Check gerado: "semgrep / diff".
+name: Semgrep
+
+on:
+  workflow_call:
+    inputs:
+      modo:
+        description: "'aviso' anota no PR sem falhar; 'obrigatorio' falha quando há achado"
+        type: string
+        required: false
+        default: aviso
+
+permissions:
+  contents: read
+
+jobs:
+  diff:
+    if: github.event.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Baixa o repositório do PR
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: repo
+      - name: Baixa as regras
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .semgrep-base
+          sparse-checkout: semgrep
+      - name: Instala o Semgrep
+        run: pipx install semgrep==1.190.0
+      - name: Analisa o que o PR acrescenta
+        working-directory: repo
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          MODO: ${{ inputs.modo }}
+        run: |
+          base="$(git merge-base "origin/$BASE_REF" HEAD)"
+          "$GITHUB_WORKSPACE/.semgrep-base/semgrep/verificar.sh" "$base"

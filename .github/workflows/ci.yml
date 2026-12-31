@@ -1,6 +1,6 @@
 # CI deste repositório: valida os próprios commits e comentários com os workflows
 # reutilizáveis da mesma versão do PR e roda os testes do hook commit-msg, do check
-# de comentários e da limpeza dos runners.
+# de comentários, das regras do Semgrep e da limpeza dos runners.
 name: CI
 
 on:
@@ -16,6 +16,23 @@ jobs:
 
   comments-check:
     uses: ./.github/workflows/comments-check.yml
+
+  semgrep:
+    uses: ./.github/workflows/semgrep.yml
+
+  gitleaks:
+    uses: ./.github/workflows/gitleaks.yml
+
+  semgrep-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instala o Semgrep
+        run: pipx install semgrep==1.190.0
+      - name: Confere se toda regra tem caso que falha e caso que passa
+        run: semgrep/conferir-casos.sh
+      - name: Testa as regras
+        run: semgrep --test --metrics=off semgrep/regras
 
   hook:
     runs-on: ubuntu-latest
