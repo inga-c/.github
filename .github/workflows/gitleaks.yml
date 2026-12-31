@@ -61,6 +61,9 @@ jobs:
             obrigatorio) nivel=error ;;
             *) echo "::error::Modo inválido: $MODO (use aviso ou obrigatorio)"; exit 2 ;;
           esac
+          # Com uma base que o git não resolve, o gitleaks varre 0 commits e sai com 0; aqui o
+          # passo falha antes, para check que não rodou não passar por "nenhum achado".
+          commits="$(git rev-list --count "origin/$BASE_REF..HEAD")"
           achados="$RUNNER_TEMP/gitleaks.json"
           "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner --exit-code 0 \
             --log-opts="origin/$BASE_REF..HEAD" -f json -r "$achados" .
@@ -69,5 +72,5 @@ jobs:
             .[] | "::\($nivel) file=\(.File | campo),line=\(.StartLine),title=Gitleaks \(.RuleID | campo)::Possível segredo no commit \(.Commit[0:8]). Se for real, troque a chave: apagar a linha não a tira do histórico."
           ' "$achados"
           total="$(jq length "$achados")"
-          echo "Gitleaks: $total achado(s) nos commits do PR, modo $MODO."
+          echo "Gitleaks: $total achado(s) em $commits commit(s) do PR, modo $MODO."
           [ "$total" -eq 0 ] || [ "$MODO" = aviso ]
