@@ -32,7 +32,7 @@ if ! varrer p/secrets "$saida/segredos.json"; then
   echo '{"results": []}' > "$saida/segredos.json"
 fi
 
-jq -s '[.[].results[] | {regra: (.check_id | split(".") | last), arquivo: .path, linha: .start.line, mensagem: .extra.message}]' \
+jq -s '[.[].results[] | {regra: (.check_id | split(".") | last), arquivo: .path, linha: .start.line, mensagem: .extra.message}] | unique' \
   "$saida/proprias.json" "$saida/segredos.json" > "$saida/achados.json"
 
 jq -r --arg nivel "$nivel" '
