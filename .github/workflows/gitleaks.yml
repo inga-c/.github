@@ -65,8 +65,10 @@ jobs:
           # passo falha antes, para check que não rodou não passar por "nenhum achado".
           commits="$(git rev-list --count "origin/$BASE_REF..HEAD")"
           achados="$RUNNER_TEMP/gitleaks.json"
+          # O git log não mostra o diff de merge commits; com --remerge-diff aparece o que foi escrito
+          # no próprio merge (conflito resolvido, arquivo incluído), sem repetir o que veio da base.
           "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner --exit-code 0 \
-            --log-opts="origin/$BASE_REF..HEAD" -f json -r "$achados" .
+            --log-opts="--remerge-diff origin/$BASE_REF..HEAD" -f json -r "$achados" .
           jq -r --arg nivel "$nivel" '
             def campo: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A") | gsub(":"; "%3A") | gsub(","; "%2C");
             .[] | "::\($nivel) file=\(.File | campo),line=\(.StartLine),title=Gitleaks \(.RuleID | campo)::Possível segredo no commit \(.Commit[0:8]). Se for real, troque a chave: apagar a linha não a tira do histórico."

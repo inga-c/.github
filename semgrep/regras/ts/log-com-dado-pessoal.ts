@@ -11,6 +11,9 @@ console.warn("cliente", booking.client.phone);
 console.info("telefone: " + dados.telefone);
 
 // ruleid: log-com-dado-pessoal
+console.log(o["phone"]);
+
+// ruleid: log-com-dado-pessoal
 console.log({ id, email });
 
 // ruleid: log-com-dado-pessoal
