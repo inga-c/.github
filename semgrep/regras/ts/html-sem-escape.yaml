@@ -1,0 +1,16 @@
+rules:
+  - id: html-sem-escape
+    languages: [typescript]
+    severity: WARNING
+    message: >-
+      dangerouslySetInnerHTML injeta HTML sem escape e abre a porta para XSS. Renderize o conteúdo
+      como texto ou componente; se o HTML for inevitável, sanitize antes e registre o motivo.
+    metadata:
+      category: security
+    paths:
+      exclude:
+        - "__tests__/"
+        - "*.test.tsx"
+    pattern-either:
+      - pattern: <$TAG ... dangerouslySetInnerHTML={...} ... />
+      - pattern: "({ dangerouslySetInnerHTML: $HTML })"

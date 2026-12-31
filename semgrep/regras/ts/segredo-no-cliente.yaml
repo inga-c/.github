@@ -1,0 +1,42 @@
+rules:
+  - id: segredo-no-cliente
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Chave de servidor referenciada em código de cliente. Tudo o que está em src/ vai para o
+      navegador, e a service_role ignora o RLS. Leve a chamada para uma edge function.
+    metadata:
+      category: security
+    paths:
+      include:
+        - "/src/"
+      exclude:
+        - "__tests__/"
+        - "*.test.ts"
+        - "*.test.tsx"
+    pattern-either:
+      - patterns:
+          - pattern: $X
+          - metavariable-regex:
+              metavariable: $X
+              regex: (?i)^\w*(service_?role|private_?key|secret_?key|client_?secret|jwt_?secret)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: $O.$K
+              - pattern: $O["$K"]
+          - metavariable-regex:
+              metavariable: $K
+              regex: (?i)^\w*(service_?role|private_?key|secret_?key|client_?secret|jwt_?secret)\w*$
+      - patterns:
+          - pattern-either:
+              - pattern: import.meta.env.$K
+              - pattern: process.env.$K
+          - metavariable-regex:
+              metavariable: $K
+              regex: (?i)^\w*(secret|private|password|senha)\w*$
+      - patterns:
+          - pattern: |
+              "$S"
+          - metavariable-regex:
+              metavariable: $S
+              regex: (?s).*(service_role|sb_secret_|-----BEGIN [A-Z ]*PRIVATE KEY).*

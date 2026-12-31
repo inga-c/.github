@@ -1,6 +1,6 @@
 # .github
 
-Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenção de commits ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification)), usada por todos os repositórios da organização `inga-c`, o workflow de versão e CHANGELOG pelo release-please, o check de comentários e supressões e a limpeza dos runners próprios.
+Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenção de commits ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification)), usada por todos os repositórios da organização `inga-c`, o workflow de versão e CHANGELOG pelo release-please, o check de comentários e supressões, a análise de segurança e LGPD e a limpeza dos runners próprios.
 
 | Arquivo | Para quê |
 |---|---|
@@ -8,6 +8,9 @@ Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenç�
 | `.github/workflows/release-please.yml` | Workflow reutilizável que abre o PR de release e cria a tag, a GitHub Release e o CHANGELOG |
 | `.github/workflows/comments-check.yml` | Workflow reutilizável que barra TODO sem issue e supressão sem motivo nas linhas novas do PR |
 | `comments-check/check.py` | O check em si, em Python 3 sem dependências, com os testes em `comments-check/test_check.py` |
+| `.github/workflows/semgrep.yml` | Workflow reutilizável que aponta segredo no cliente e dado pessoal em log no que o PR acrescenta |
+| `.github/workflows/gitleaks.yml` | Workflow reutilizável que procura segredos em cada commit do PR |
+| `semgrep/` | Regras próprias do Semgrep, cada uma com o arquivo de teste ao lado, e o script que o workflow roda |
 | `limpar-runner/` | Ação que limpa o que o job deixa num runner próprio, também quando ele falha ou é cancelado |
 | `commitlint/commitlint.config.js` | Configuração base do commitlint (`@commitlint/config-conventional`), usada pelo workflow. O tamanho das linhas do rodapé só gera aviso, por causa do trailer `Co-authored-by` que o squash do GitHub cria |
 | `hooks/commit-msg` | Hook local em shell, sem Node, que recusa a mensagem fora do padrão |
@@ -213,9 +216,67 @@ Não apague comentários antigos em massa: quem mexer num trecho tira dele a ras
 
 Para rodar local: `python3 comments-check/check.py --base origin/main --head HEAD` dentro do repositório.
 
+## Segurança e LGPD: Semgrep e gitleaks
+
+Os dois olham só o que o PR acrescenta e, por padrão, rodam em **modo aviso**: anotam o achado na linha do PR e o check continua verde. Com `modo: obrigatorio`, o achado derruba o check.
+
+| Regra | Onde vale | O que pega |
+|---|---|---|
+| `segredo-no-cliente` | `src/` (TS) | `service_role`, chave privada, `sb_secret_...` ou variável `VITE_*` com nome de segredo |
+| `log-com-dado-pessoal` | `src/` e `supabase/functions/` (TS) | `console.*` com telefone, e-mail, CPF, nome do cliente ou o objeto inteiro do usuário |
+| `html-sem-escape` | TSX | `dangerouslySetInnerHTML` |
+| `log-com-dado-pessoal-dart` | Dart, menos testes e gerados | `debugPrint`, `print` ou `log` com telefone ou e-mail |
+| `p/secrets` | tudo | conjunto do próprio Semgrep, baixado a cada execução; fora do ar, vira aviso |
+| gitleaks | tudo | segredo em qualquer commit do PR, mesmo que saia num commit seguinte |
+
+As anotações mostram a regra, o arquivo e a linha, nunca o trecho.
+
+### Como adotar
+
+Crie `.github/workflows/seguranca.yml`:
+
+```yaml
+name: Segurança
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    uses: inga-c/.github/.github/workflows/semgrep.yml@v1
+
+  gitleaks:
+    uses: inga-c/.github/.github/workflows/gitleaks.yml@v1
+```
+
+Os checks se chamam `semgrep / diff` e `gitleaks / diff`. Antes de adotar, varra o histórico uma vez com `gitleaks git --redact=100 .`. Chave real no histórico se resolve trocando a chave, não reescrevendo o histórico.
+
+### Quando o achado é falso positivo
+
+- Semgrep: `// nosemgrep: nome-da-regra` na linha, com o motivo num comentário acima. Se a regra erra sempre no mesmo caso, corrija a regra aqui, com um caso `ok` novo.
+- gitleaks: o fingerprint no `.gitleaksignore` do repositório, com o motivo num comentário.
+
+### Limites
+
+- **Dart**: o suporte do Semgrep a Dart é experimental, então a regra de lá só casa texto. Ela não entende tipos, não segue variável (`final m = 'tel $phone'; print(m);` passa), não vê o objeto inteiro (`print(user)` passa) nem os loggers próprios do app. Pega o descuido comum, não garante a ausência de dado pessoal em log.
+- **TypeScript**: as regras reconhecem o dado pelo nome da variável ou do campo. Telefone numa variável `x`, ou texto montado numa linha e registrado em outra, passa.
+
+### Regra nova
+
+Cada regra fica em `semgrep/regras/<linguagem>/<nome>.yaml`, com um arquivo de teste de mesmo nome ao lado, e precisa de pelo menos um caso `// ruleid:` (que ela pega) e um `// ok:` (que ela deixa passar). O CI recusa regra sem os dois. Para rodar local:
+
+```bash
+semgrep --test --metrics=off semgrep/regras
+semgrep/conferir-casos.sh
+```
+
 ## Desenvolvimento
 
 - Testes do hook: `sh hooks/commit-msg.test.sh`.
 - Testes do check de comentários: `python3 comments-check/test_check.py`. Cada regra tem um caso que precisa falhar e um que precisa passar, em Dart, TS e C#.
+- Testes das regras do Semgrep: `semgrep --test --metrics=off semgrep/regras` e `semgrep/conferir-casos.sh`.
 - Versão do commitlint: em `commitlint/package.json`, com o `package-lock.json` atualizado por `npm install --prefix commitlint`.
 - O CI deste repositório roda os workflows reutilizáveis da própria branch e os testes do hook e do check.
