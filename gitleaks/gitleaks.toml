@@ -1,0 +1,14 @@
+# Regras padrão do gitleaks mais as da IngaCode.
+title = "IngaCode"
+
+[extend]
+useDefault = true
+
+# O conjunto padrão (8.30.1) só vê esta chave quando o nome da variável ajuda (..._KEY=).
+# Formato: 22 caracteres aleatórios, "_" e 8 de verificação.
+[[rules]]
+id = "supabase-secret-key"
+description = "Chave secreta do Supabase, que ignora o RLS."
+regex = '''sb_secret_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}'''
+entropy = 3
+keywords = ["sb_secret_"]
