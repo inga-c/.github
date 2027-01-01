@@ -11,6 +11,7 @@ Repositório de padrões e convenções da IngaCode. Hoje ele guarda a convenç�
 | `.github/workflows/semgrep.yml` | Workflow reutilizável que aponta segredo no cliente e dado pessoal em log no que o PR acrescenta |
 | `.github/workflows/gitleaks.yml` | Workflow reutilizável que procura segredos em cada commit do PR |
 | `semgrep/` | Regras próprias do Semgrep, cada uma com o arquivo de teste ao lado, e o script que o workflow roda |
+| `gitleaks/` | Regras do gitleaks (as padrão mais as nossas), a versão fixada e o script que o workflow roda |
 | `limpar-runner/` | Ação que limpa o que o job deixa num runner próprio, também quando ele falha ou é cancelado |
 | `commitlint/commitlint.config.js` | Configuração base do commitlint (`@commitlint/config-conventional`), usada pelo workflow. O tamanho das linhas do rodapé só gera aviso, por causa do trailer `Co-authored-by` que o squash do GitHub cria |
 | `hooks/commit-msg` | Hook local em shell, sem Node, que recusa a mensagem fora do padrão |
@@ -227,9 +228,19 @@ Os dois olham só o que o PR acrescenta e, por padrão, rodam em **modo aviso**:
 | `html-sem-escape` | TSX | `dangerouslySetInnerHTML` |
 | `log-com-dado-pessoal-dart` | Dart, menos testes e gerados | `debugPrint`, `print` ou `log` com telefone ou e-mail |
 | `p/secrets` | tudo | conjunto do próprio Semgrep, baixado a cada execução; fora do ar, vira aviso |
-| gitleaks | tudo | segredo em qualquer commit do PR, mesmo que saia num commit seguinte |
+| gitleaks | tudo | segredo em qualquer commit do PR, mesmo que saia num commit seguinte; além das regras padrão, a chave `sb_secret_...` do Supabase |
 
 As anotações mostram a regra, o arquivo e a linha, nunca o trecho.
+
+O que não pôde ser verificado também aparece:
+
+| Situação | `aviso` | `obrigatorio` |
+|---|---|---|
+| A varredura do gitleaks parou no meio | falha | falha |
+| Merge de 3 ou mais pais no PR: o gitleaks não vê o que foi escrito nele | anota | falha; refaça com merges de 2 pais |
+| Arquivo que as regras próprias do Semgrep não conseguiram ler, todo ou em parte | anota | falha |
+| Arquivo que só o `p/secrets` não conseguiu ler | anota | anota |
+| O PR muda o `.gitleaksignore` ou um `.semgrepignore` | anota | anota |
 
 ### Como adotar
 
@@ -257,12 +268,14 @@ Os checks se chamam `semgrep / diff` e `gitleaks / diff`. Antes de adotar, varra
 ### Quando o achado é falso positivo
 
 - Semgrep: `// nosemgrep: nome-da-regra` na linha, com o motivo num comentário acima. Se a regra erra sempre no mesmo caso, corrija a regra aqui, com um caso `ok` novo.
-- gitleaks: o fingerprint no `.gitleaksignore` do repositório, com o motivo num comentário.
+- gitleaks: o fingerprint no `.gitleaksignore` do repositório, com o motivo num comentário. É a única exceção que vale: `.gitleaks.toml`, `.gitattributes` e o comentário `gitleaks:allow` do repositório são ignorados, para o PR não calar o check sem deixar sinal.
 
 ### Limites
 
 - **Dart**: o suporte do Semgrep a Dart é experimental, então a regra de lá só casa texto. Ela não entende tipos, não segue variável (`final m = 'tel $phone'; print(m);` passa), não vê o objeto inteiro (`print(user)` passa) nem os loggers próprios do app. Pega o descuido comum, não garante a ausência de dado pessoal em log.
 - **TypeScript**: as regras reconhecem o dado pelo nome da variável ou do campo. Telefone numa variável `x`, ou texto montado numa linha e registrado em outra, passa.
+- **Arquivos pulados sem sinal**: o Semgrep não analisa arquivo com mais de 1 MB, e o gitleaks não vê arquivo que o git trata como binário.
+- **Quem edita o PR**: `nosemgrep` e mudança no próprio `seguranca.yml` não geram anotação. A revisão do diff é que pega.
 
 ### Regra nova
 
@@ -278,5 +291,6 @@ semgrep/conferir-casos.sh
 - Testes do hook: `sh hooks/commit-msg.test.sh`.
 - Testes do check de comentários: `python3 comments-check/test_check.py`. Cada regra tem um caso que precisa falhar e um que precisa passar, em Dart, TS e C#.
 - Testes das regras do Semgrep: `semgrep --test --metrics=off semgrep/regras` e `semgrep/conferir-casos.sh`.
+- Testes dos scripts de segurança: `semgrep/verificar.test.sh` e `gitleaks/verificar.test.sh`, com o `semgrep` e o `gitleaks` no PATH. `gitleaks/instalar.sh <pasta>` baixa a versão que o CI usa (Linux x64).
 - Versão do commitlint: em `commitlint/package.json`, com o `package-lock.json` atualizado por `npm install --prefix commitlint`.
-- O CI deste repositório roda os workflows reutilizáveis da própria branch e os testes do hook e do check.
+- O CI deste repositório roda os workflows reutilizáveis da própria branch e os testes de cada parte.
