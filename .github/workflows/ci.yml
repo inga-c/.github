@@ -1,6 +1,6 @@
 # CI deste repositório: valida os próprios commits e comentários com os workflows
 # reutilizáveis da mesma versão do PR e roda os testes do hook commit-msg, do check
-# de comentários, das regras do Semgrep e da limpeza dos runners.
+# de comentários, do Semgrep, do gitleaks e da limpeza dos runners.
 name: CI
 
 on:
@@ -33,6 +33,17 @@ jobs:
         run: semgrep/conferir-casos.sh
       - name: Testa as regras
         run: semgrep --test --metrics=off semgrep/regras
+      - name: Testa o script do workflow
+        run: semgrep/verificar.test.sh
+
+  gitleaks-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instala o gitleaks
+        run: gitleaks/instalar.sh "$RUNNER_TEMP"
+      - name: Testa o script do workflow
+        run: PATH="$RUNNER_TEMP:$PATH" gitleaks/verificar.test.sh
 
   hook:
     runs-on: ubuntu-latest
