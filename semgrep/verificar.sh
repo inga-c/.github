@@ -57,7 +57,7 @@ jq -r --arg nivel "$nivel" --slurpfile erros "$saida/erros.json" '
   ($erros[0].segredos[] | erro("warning"; "o p/secrets"))
 ' "$saida/achados.json"
 
-git diff --name-only --diff-filter=d "$base" HEAD -- ':(glob)**/.semgrepignore' | jq -rR '
+git diff --name-only --no-renames "$base" HEAD -- ':(glob)**/.semgrepignore' | jq -rR '
   def campo: gsub("%"; "%25") | gsub(":"; "%3A") | gsub(","; "%2C");
   "::warning file=\(campo),title=Semgrep exceção alterada::Este PR muda o que o Semgrep deixa de analisar. Confira se é esperado."'
 

@@ -105,6 +105,15 @@ novo; mkdir pasta; echo '*.ts' > .semgrepignore; echo '*.ts' > pasta/.semgrepign
 confere ".semgrepignore deixa sinal" obrigatorio 0 \
   "::warning file=.semgrepignore,title=Semgrep exceção alterada::" "::warning file=pasta/.semgrepignore,title=Semgrep exceção alterada::"
 
+# Sem o arquivo, o Semgrep volta à lista padrão dele, que pula tests/.
+novo; : > .semgrepignore; commit ignore-vazio
+git rm -q .semgrepignore; commit apaga
+confere ".semgrepignore apagado deixa sinal" obrigatorio 0 "::warning file=.semgrepignore,title=Semgrep exceção alterada::"
+
+novo; : > .semgrepignore; commit ignore-vazio
+git mv .semgrepignore velho.txt; commit renomeia
+confere ".semgrepignore renomeado deixa sinal" obrigatorio 0 "::warning file=.semgrepignore,title=Semgrep exceção alterada::"
+
 # O semgrep --test não olha os "paths" das regras; aqui eles são conferidos.
 novo; mkdir -p src/__tests__ supabase/functions/f scripts lib test integration_test
 for arquivo in src/a.ts src/a.test.ts src/a.test.tsx src/__tests__/a.ts supabase/functions/f/index.ts scripts/a.ts; do
