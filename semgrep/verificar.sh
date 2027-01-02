@@ -48,6 +48,11 @@ jq -s '
   | {proprias: $proprias, segredos: [.[1] | erros[] | select(.arquivo as $a | all($proprias[]; .arquivo != $a))]}
 ' "$saida/proprias.json" "$saida/segredos.json" > "$saida/erros.json"
 
+# Antes dos achados, porque o GitHub mostra só 10 avisos por passo.
+git diff --name-only --no-renames "$base" HEAD -- ':(glob)**/.semgrepignore' | jq -rR '
+  def campo: gsub("%"; "%25") | gsub(":"; "%3A") | gsub(","; "%2C");
+  "::warning file=\(campo),title=Semgrep exceção alterada::Este PR muda o que o Semgrep deixa de analisar. Confira se é esperado."'
+
 jq -r --arg nivel "$nivel" --slurpfile erros "$saida/erros.json" '
   def dado: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
   def campo: dado | gsub(":"; "%3A") | gsub(","; "%2C");
@@ -56,10 +61,6 @@ jq -r --arg nivel "$nivel" --slurpfile erros "$saida/erros.json" '
   ($erros[0].proprias[] | erro($nivel; "as regras próprias")),
   ($erros[0].segredos[] | erro("warning"; "o p/secrets"))
 ' "$saida/achados.json"
-
-git diff --name-only --no-renames "$base" HEAD -- ':(glob)**/.semgrepignore' | jq -rR '
-  def campo: gsub("%"; "%25") | gsub(":"; "%3A") | gsub(","; "%2C");
-  "::warning file=\(campo),title=Semgrep exceção alterada::Este PR muda o que o Semgrep deixa de analisar. Confira se é esperado."'
 
 total="$(jq length "$saida/achados.json")"
 incompletos="$(jq '.proprias | length' "$saida/erros.json")"

@@ -29,14 +29,31 @@ commits="$(git rev-list --count "$base..HEAD")"
 # gitleaks:allow não vale. Exceção só pelo .gitleaksignore, anotado abaixo.
 rc=0
 GIT_ATTR_SOURCE="$(git hash-object -t tree /dev/null)" \
-  gitleaks git --redact=100 --no-banner --exit-code 0 --config "$config" --ignore-gitleaks-allow \
+  gitleaks git --log-level debug --no-color --redact=100 --no-banner --exit-code 0 \
+  --config "$config" --ignore-gitleaks-allow \
   --log-opts="--remerge-diff $base..HEAD" -f json -r "$saida/achados.json" . 2> "$saida/log" || rc=$?
-cat "$saida/log"
-# Diante de um aviso do git que não conhece, o gitleaks para no meio e mesmo assim sai com 0.
-# Só esta mensagem reprova: outros avisos, como o de muitas renomeações, não param a varredura.
-if [ "$rc" -ne 0 ] || grep -q "stderr is not empty" "$saida/log"; then
+
+# O gitleaks repete no log as linhas inválidas do .gitleaksignore, e o runner obedece a um
+# ##[comando] em qualquer ponto da linha. Entre a trava e a liberação ele não obedece a nada, e o
+# token aleatório impede o PR de liberar antes da hora.
+trava="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
+echo "::stop-commands::$trava"
+grep -av '^[^ ]* DBG ' "$saida/log" || true
+printf '\n::%s::\n' "$trava"
+
+# O gitleaks sai com 0 mesmo quando para no meio: diante de um aviso do git que não conhece, ou
+# quando o git log morre sem dizer nada (falta de memória), o que ele só registra em debug.
+# Só estas mensagens reprovam: outros avisos, como o de muitas renomeações, não param a varredura.
+if [ "$rc" -ne 0 ] || grep -qE 'stderr is not empty|^[^ ]* DBG command aborted' "$saida/log"; then
   echo "::error::O gitleaks não terminou a varredura."
   exit 2
+fi
+
+# Antes dos achados, porque o GitHub mostra só 10 avisos por passo. Fora do if, para um erro do
+# git derrubar o script.
+excecao="$(git diff --name-only --diff-filter=d "$base...HEAD" -- .gitleaksignore)"
+if [ -n "$excecao" ]; then
+  echo "::warning file=.gitleaksignore,title=Gitleaks exceção alterada::Este PR muda os achados aceitos. Confira se cada linha nova tem motivo."
 fi
 
 jq -r --arg nivel "$nivel" '
@@ -50,10 +67,6 @@ octopus="$(git rev-list --min-parents=3 "$base..HEAD")"
 for commit in $octopus; do
   echo "::$nivel title=Gitleaks merge não varrido::O commit ${commit:0:8} é um merge de 3 ou mais pais, e o que foi escrito nele não é varrido. Refaça com merges de 2 pais."
 done
-
-if [ -n "$(git diff --name-only --diff-filter=d "$base...HEAD" -- .gitleaksignore)" ]; then
-  echo "::warning file=.gitleaksignore,title=Gitleaks exceção alterada::Este PR muda os achados aceitos. Confira se cada linha nova tem motivo."
-fi
 
 total="$(jq length "$saida/achados.json")"
 echo "Gitleaks: $total achado(s) em $commits commit(s) do PR, modo $modo."

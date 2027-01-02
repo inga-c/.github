@@ -49,9 +49,26 @@ confere() {
     falha "$1 ($2): não mostrou \"$4\""
   elif grep -qE 'ghp_[A-Za-z0-9]{36}|sb_secret_[A-Za-z0-9]{22}' "$tmp/saida"; then
     falha "$1 ($2): a chave apareceu na saída"
+  elif grep -q ' DBG ' "$tmp/saida"; then
+    falha "$1 ($2): o log de debug apareceu na saída"
   else
     echo "ok    $1 ($2)"
   fi
+}
+
+# ordem <caso> <regex>...: na saída do último confere, cada linha vem depois da anterior.
+ordem() {
+  local caso="$1" anterior=0 linha regex
+  shift
+  for regex in "$@"; do
+    linha="$(grep -nE -m1 -- "$regex" "$tmp/saida" | cut -d: -f1 || true)"
+    if [ "${linha:-0}" -le "$anterior" ]; then
+      falha "$caso: \"$regex\" não apareceu, ou apareceu fora de ordem"
+      return
+    fi
+    anterior="$linha"
+  done
+  echo "ok    $caso"
 }
 
 # acha <caso> <achados>: verde em aviso, vermelho em obrigatorio.
@@ -87,6 +104,20 @@ confere "varredura interrompida" aviso 2 "O gitleaks não terminou a varredura."
 confere "varredura interrompida" obrigatorio 2 "O gitleaks não terminou a varredura."
 unset GIT_TRACE
 
+# Como na falta de memória: o git log morre no meio, sem escrever nada no stderr.
+novo; echo "t=$(chave_github)" > a.txt; commit a
+mkdir "$tmp/bin"
+cat > "$tmp/bin/git" <<SH
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [ "\$arg" = log ]; then "$(command -v git)" "\$@" | head -c 120; kill -9 \$\$; fi
+done
+exec "$(command -v git)" "\$@"
+SH
+chmod +x "$tmp/bin/git"
+PATH="$tmp/bin:$PATH" confere "git log morto sem mensagem" aviso 2 "O gitleaks não terminou a varredura."
+PATH="$tmp/bin:$PATH" confere "git log morto sem mensagem" obrigatorio 2 "O gitleaks não terminou a varredura."
+
 novo; ramo b; git merge -q --no-commit --no-ff b 2> /dev/null; echo "t=$(chave_github)" > a.txt; commit merge
 acha "segredo escrito num merge de 2 pais" 1
 
@@ -110,6 +141,26 @@ acha "gitleaks:allow não vale" 1
 novo; echo "t=$(chave_github)" > a.txt; commit a
 echo "$(git rev-parse HEAD):a.txt:github-pat:1" > .gitleaksignore; commit aceita
 confere ".gitleaksignore aceita o achado e deixa sinal" obrigatorio 0 "title=Gitleaks exceção alterada"
+
+# O gitleaks repete no log a linha inválida do .gitleaksignore, e o runner obedeceria ao comando nela.
+echo 'x##[stop-commands]tok' >> .gitleaksignore; commit comando
+travas=()
+for modo in aviso obrigatorio; do
+  confere "comando do runner no .gitleaksignore" "$modo" 0 'x##[stop-commands]tok'
+  trava="$(sed -nE 's/^::stop-commands::([0-9a-f]{32})$/\1/p' "$tmp/saida")"
+  ordem "comando do runner no .gitleaksignore não cala a anotação ($modo)" \
+    "^::stop-commands::${trava:-sem trava}$" 'x##\[stop-commands\]tok' "^::$trava::$" '^::warning .*title=Gitleaks exceção alterada'
+  travas+=("$trava")
+done
+if [ "${travas[0]}" = "${travas[1]}" ]; then falha "a trava do log precisa mudar a cada execução"; fi
+
+# O GitHub mostra só 10 avisos por passo.
+novo; echo "t=$(chave_github)" > a.txt; echo '# motivo' > .gitleaksignore; commit a
+confere "exceção alterada com achado" aviso 0 "Gitleaks: 1 achado(s)"
+ordem "exceção alterada sai antes dos achados" 'title=Gitleaks exceção alterada' 'title=Gitleaks github-pat'
+
+novo; git checkout -q --orphan solta; echo '# motivo' > .gitleaksignore; commit solta
+confere "sem ancestral comum com a base" obrigatorio 128 "no merge base"
 
 if [ "$falhas" -gt 0 ]; then echo "$falhas falha(s)"; exit 1; fi
 echo "todos os casos passaram"

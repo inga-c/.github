@@ -274,8 +274,10 @@ Os checks se chamam `semgrep / diff` e `gitleaks / diff`. Antes de adotar, varra
 
 - **Dart**: o suporte do Semgrep a Dart é experimental, então a regra de lá só casa texto. Ela não entende tipos, não segue variável (`final m = 'tel $phone'; print(m);` passa), não vê o objeto inteiro (`print(user)` passa) nem os loggers próprios do app. Pega o descuido comum, não garante a ausência de dado pessoal em log.
 - **TypeScript**: as regras reconhecem o dado pelo nome da variável ou do campo. Telefone numa variável `x`, ou texto montado numa linha e registrado em outra, passa.
-- **Arquivos pulados sem sinal**: o Semgrep não analisa arquivo com mais de 1 MB, e o gitleaks não vê arquivo que o git trata como binário.
+- **Arquivos pulados sem sinal**: o Semgrep não analisa arquivo com mais de 1 MB, e o gitleaks não vê arquivo que o git trata como binário nem chave escrita no nome do arquivo.
+- **Lista padrão do Semgrep**: sem um `.semgrepignore` no repositório, ele pula, sem sinal, `tests/`, `test/`, `build/`, `dist/`, `vendor/` e `*.min.js`, entre outros.
 - **Lista padrão do gitleaks**: ele também pula, sem sinal, `.gitleaks.toml`, `gitleaks.toml` e `*.gitleaks.toml`, lockfiles (`yarn.lock`, `package-lock.json`, `pnpm-lock.yaml`, `poetry.lock`, `Pipfile.lock`), `go.mod`, `go.sum`, `node_modules/`, imagens, fontes, PDF e binários (como `.svg`, `.png`, `.woff`, `.pdf`, `.bin`) e bibliotecas conhecidas, como `jquery.js`. Chave nesses arquivos não é vista. A lista não está completa aqui.
+- **Exceção indireta**: quando o `.semgrepignore` usa `:include`, ou quando ele ou o `.gitleaksignore` é um symlink, mudar só o arquivo apontado não gera anotação.
 - **Quem edita o PR**: `nosemgrep` e mudança no próprio `seguranca.yml` não geram anotação. A revisão do diff é que pega.
 
 ### Regra nova

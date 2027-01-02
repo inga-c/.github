@@ -79,6 +79,21 @@ confere() {
   echo "ok    $caso"
 }
 
+# ordem <caso> <regex>...: na saída do último confere, cada linha vem depois da anterior.
+ordem() {
+  local caso="$1" anterior=0 linha regex
+  shift
+  for regex in "$@"; do
+    linha="$(grep -nE -m1 -- "$regex" "$tmp/saida" | cut -d: -f1 || true)"
+    if [ "${linha:-0}" -le "$anterior" ]; then
+      falha "$caso: \"$regex\" não apareceu, ou apareceu fora de ordem"
+      return
+    fi
+    anterior="$linha"
+  done
+  echo "ok    $caso"
+}
+
 novo; echo 'export const a = 1;' > src/a.ts; commit limpo
 confere "PR limpo, achado antigo na base" obrigatorio 0 "Semgrep: 0 achado(s) novo(s), 0 arquivo(s) sem análise completa"
 confere "modo inválido" qualquer 2 "Modo inválido"
@@ -113,6 +128,11 @@ confere ".semgrepignore apagado deixa sinal" obrigatorio 0 "::warning file=.semg
 novo; : > .semgrepignore; commit ignore-vazio
 git mv .semgrepignore velho.txt; commit renomeia
 confere ".semgrepignore renomeado deixa sinal" obrigatorio 0 "::warning file=.semgrepignore,title=Semgrep exceção alterada::"
+
+# O GitHub mostra só 10 avisos por passo.
+novo; : > .semgrepignore; echo "$vazamento" > src/a.ts; echo 'export const y = ((; {{' > src/b.ts; commit muda
+confere "exceção alterada com achado" aviso 0 "Semgrep: 1 achado(s) novo(s), 1 arquivo(s) sem análise completa"
+ordem "exceção alterada sai antes dos achados" 'title=Semgrep exceção alterada' 'title=Semgrep (log-com-dado-pessoal|análise incompleta)'
 
 # O semgrep --test não olha os "paths" das regras; aqui eles são conferidos.
 novo; mkdir -p src/__tests__ supabase/functions/f scripts lib test integration_test
